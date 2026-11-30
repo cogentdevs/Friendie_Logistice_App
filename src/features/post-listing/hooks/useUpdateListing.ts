@@ -1,10 +1,20 @@
+import { validateListingImage } from '../services/listingImageSelection';
+import {
+  uploadEditedListingImage,
+  listingImageAttempt,
+  listingImageErrorMessage,
+} from '../services/listingImageUploadService';
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { isPublicHomeQuery } from '../../../services/api/publicHomeCache';
+import { isHomeListingQuery } from '../../../services/api/publicHomeCache';
 import Toast from 'react-native-toast-message';
 import { useAuthStore } from '../../../store/authStore';
 import { ApiError } from '../../../types/api';
-import { editContext, updateListing } from '../services/updateListingService';
+import {
+  editContext,
+  updateListing,
+  refreshEditListingImage,
+} from '../services/updateListingService';
 import { useEditListingDraft } from '../store/editListingDraftStore';
 import { listingPinErrors } from '../services/listingPinPayload';
 export function useUpdateListing(
@@ -14,6 +24,9 @@ export function useUpdateListing(
 ) {
   const client = useQueryClient(),
     user = useAuthStore(state => state.user);
+  const [imagePhase, setImagePhase] = useState<
+    'uploading' | 'failed' | 'unknown' | 'uploaded'
+  >();
   const [busy, setBusy] = useState(false),
     [held, setHeld] = useState(false),
     [errors, setErrors] = useState<Record<string, string[]>>({});
@@ -22,6 +35,11 @@ export function useUpdateListing(
   useEffect(() => {
     setBusy(false);
     setHeld(false);
+    setImagePhase(
+      id && listingImageAttempt(Number(id))?.state === 'unknown'
+        ? 'unknown'
+        : undefined,
+    );
     setErrors({});
     return () => controller.current?.abort();
   }, [id, user, focused]);
@@ -29,6 +47,7 @@ export function useUpdateListing(
     if (
       !id ||
       !focused ||
+      listingImageAttempt(Number(id))?.state === 'unknown' ||
       flight.current ||
       !user ||
       useEditListingDraft.getState().listingId !== id
@@ -50,7 +69,73 @@ export function useUpdateListing(
       useEditListingDraft.getState().listingId === id;
     const snapshot = useEditListingDraft.getState().values;
     try {
-      const row = await updateListing(context, snapshot, abort.signal);
+      if (snapshot.image) await validateListingImage(snapshot.image);
+      let row = await updateListing(context, snapshot, abort.signal);
+      let unchanged = useEditListingDraft.getState().values === snapshot;
+      if (snapshot.image && current()) {
+        setImagePhase('uploading');
+        try {
+          const imageUrl = await uploadEditedListingImage(
+            context.original.id,
+            snapshot.image,
+            abort.signal,
+          );
+          if (!current()) return;
+          row = { ...(row ?? context.original), image_url: imageUrl };
+          refreshEditListingImage(id, imageUrl);
+          setImagePhase('uploaded');
+          const latest = useEditListingDraft.getState().values;
+          unchanged = latest === snapshot;
+          if (latest.image === snapshot.image)
+            useEditListingDraft
+              .getState()
+              .update({ ...latest, image: undefined });
+        } catch (imageError) {
+          if (!current()) return;
+          if (row) {
+            context.original = row;
+            context.initial = { ...snapshot, image: undefined };
+            context.state = 'ready';
+          }
+          context.draft = useEditListingDraft.getState().values;
+          const uncertain =
+            listingImageAttempt(context.original.id)?.state === 'unknown';
+          setImagePhase(uncertain ? 'unknown' : 'failed');
+          setHeld(uncertain);
+          await client.cancelQueries({
+            predicate: query =>
+              query.queryKey[0] === 'listings' ||
+              isHomeListingQuery(query, user.id) ||
+              (query.queryKey[0] === 'myListings.read' &&
+                query.queryKey[1] === 'user:' + user.id) ||
+              (query.queryKey[0] === 'ownListingDetails' &&
+                query.queryKey[1] === user.id &&
+                String(query.queryKey[2]) === id),
+          });
+          if (!visible()) return;
+          await client.invalidateQueries({
+            predicate: query =>
+              query.queryKey[0] === 'listings' ||
+              isHomeListingQuery(query, user.id) ||
+              (query.queryKey[0] === 'myListings.read' &&
+                query.queryKey[1] === 'user:' + user.id) ||
+              (query.queryKey[0] === 'ownListingDetails' &&
+                query.queryKey[1] === user.id &&
+                String(query.queryKey[2]) === id),
+          });
+          if (visible())
+            Toast.show({
+              type: uncertain ? 'warning' : 'error',
+              text1: uncertain
+                ? 'Image upload status uncertain'
+                : 'Image not uploaded',
+              text2: uncertain
+                ? 'Your selected image is preserved. Do not retry until the saved image is checked.'
+                : listingImageErrorMessage(imageError),
+            });
+          return;
+        }
+      }
       if (!current()) return;
       if (!row) {
         if (visible())
@@ -71,7 +156,7 @@ export function useUpdateListing(
             key[2] === id) ||
           (((key[0] === 'listingDetails' && key[1] === id) ||
             key[0] === 'listings' ||
-            isPublicHomeQuery(query)) &&
+            isHomeListingQuery(query, user.id)) &&
             !key.includes('demo'))
         );
       };
@@ -80,7 +165,7 @@ export function useUpdateListing(
       await client.invalidateQueries({ predicate });
       if (!visible()) return;
       Toast.show({ type: 'success', text1: 'Listing updated successfully.' });
-      if (useEditListingDraft.getState().values === snapshot) {
+      if (unchanged) {
         context.draft = undefined;
         useEditListingDraft.getState().keep();
         onSaved(row.id);
@@ -93,7 +178,11 @@ export function useUpdateListing(
     } catch (error) {
       if (!visible()) return;
       const uncertain = context.state === 'unknown';
-      if (context.state === 'confirmed') {
+      if (
+        context.state === 'confirmed' ||
+        (snapshot.image &&
+          listingImageAttempt(Number(id))?.state === 'uploaded')
+      ) {
         setHeld(true);
         Toast.show({
           type: 'warning',
@@ -103,7 +192,8 @@ export function useUpdateListing(
         return;
       }
       setHeld(uncertain);
-      if (error instanceof ApiError && error.fields) setErrors(listingPinErrors(error.fields));
+      if (error instanceof ApiError && error.fields)
+        setErrors(listingPinErrors(error.fields));
       Toast.show({
         type: uncertain ? 'warning' : 'error',
         text1: uncertain
@@ -122,8 +212,10 @@ export function useUpdateListing(
   };
   return {
     busy,
+    imagePhase,
     held:
       held ||
+      (!!id && listingImageAttempt(Number(id))?.state === 'unknown') ||
       (!!id &&
         ['pending', 'unknown', 'confirmed'].includes(
           editContext(id)?.state ?? '',

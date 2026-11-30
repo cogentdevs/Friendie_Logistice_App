@@ -54,12 +54,8 @@ export function ManualListingPinInput({
           ) : undefined
         }
       />
-      <AppText variant="caption" color={colors.text}>
-        In Google Maps, touch and hold the required place to drop a pin. Copy
-        its latitude and longitude, then paste both here as latitude, longitude.
-      </AppText>
       <AppText variant="caption" color={colors.textMuted}>
-        Exact location pins are private to your account.
+        Only authorized viewers can see this pin.
       </AppText>
     </View>
   );

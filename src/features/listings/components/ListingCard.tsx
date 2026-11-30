@@ -69,7 +69,14 @@ export const ListingCard = memo(function ListingCardView({
   onSave: (id: number) => void;
 }) {
   const [imageFailed, setImageFailed] = useState(false);
-  const [coverFailed, setCoverFailed] = useState(false);
+  const [failedCover, setFailedCover] = useState<
+    ImageSourcePropType | string
+  >();
+  const coverIdentity = coverSource ?? item.coverImageUrl;
+  const coverFailed =
+    coverIdentity !== undefined &&
+    coverIdentity !== null &&
+    failedCover === coverIdentity;
   const traveller = item.traveller;
   return (
     <View style={styles.card}>
@@ -85,7 +92,7 @@ export const ListingCard = memo(function ListingCardView({
             {!coverFailed && (coverSource || item.coverImageUrl) ? (
               <Image
                 source={coverSource ?? { uri: item.coverImageUrl! }}
-                onError={() => setCoverFailed(true)}
+                onError={() => setFailedCover(coverIdentity ?? undefined)}
                 style={styles.cover}
                 accessible={false}
               />

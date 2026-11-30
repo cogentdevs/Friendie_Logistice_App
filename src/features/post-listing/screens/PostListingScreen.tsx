@@ -131,11 +131,14 @@ function ListingForm({
   }, [account, authStatus]);
   const values = form.watch(),
     errors = form.formState.errors;
-  const activeEdit = () => !edit || useEditListingDraft.getState().listingId === String(edit.original.id);
+  const activeEdit = () =>
+    !edit ||
+    useEditListingDraft.getState().listingId === String(edit.original.id);
   const persist = () => {
     if (
       useAuthStore.getState().user === account &&
-      useAuthStore.getState().status === authStatus && activeEdit()
+      useAuthStore.getState().status === authStatus &&
+      activeEdit()
     ) {
       const value = form.getValues();
       draftStore.getState().update(value);
@@ -143,7 +146,10 @@ function ListingForm({
     }
   };
   const [detectedOrigin, setDetectedOrigin] = useState<ListingGpsResult>();
-  const updateLocation = (side: 'from' | 'to', location: ListingDraft['from']) => {
+  const updateLocation = (
+    side: 'from' | 'to',
+    location: ListingDraft['from'],
+  ) => {
     const options = {
       shouldDirty: true,
       shouldValidate: form.formState.isSubmitted,
@@ -156,18 +162,38 @@ function ListingForm({
     form.setValue(side, location, options);
   };
   const addressEdited = useRef(false);
-  const gps = useListingGps(!edit && focused, () => !form.getValues('from') && !form.getValues('fromAddress')?.trim() && !addressEdited.current && !detectedOrigin, result => {
-    setDetectedOrigin(result);
-    if (result.address && !addressEdited.current && !form.getValues('fromAddress')?.trim()) {
-      form.setValue('fromAddress', result.address, { shouldDirty: true });
-      persist();
-    }
-    if (picker !== 'from' && result.city) {
-      updateLocation('from', { country: result.country, city: result.city, source: 'api', ...(result.area ? { area: { name: result.area } } : {}) });
-      persist();
-    }
-  });
-  useEffect(() => { setDetectedOrigin(undefined); addressEdited.current = false; }, [account, authStatus]);
+  const gps = useListingGps(
+    !edit && focused,
+    () =>
+      !form.getValues('from') &&
+      !form.getValues('fromAddress')?.trim() &&
+      !addressEdited.current &&
+      !detectedOrigin,
+    result => {
+      setDetectedOrigin(result);
+      if (
+        result.address &&
+        !addressEdited.current &&
+        !form.getValues('fromAddress')?.trim()
+      ) {
+        form.setValue('fromAddress', result.address, { shouldDirty: true });
+        persist();
+      }
+      if (picker !== 'from' && result.city) {
+        updateLocation('from', {
+          country: result.country,
+          city: result.city,
+          source: 'api',
+          ...(result.area ? { area: { name: result.area } } : {}),
+        });
+        persist();
+      }
+    },
+  );
+  useEffect(() => {
+    setDetectedOrigin(undefined);
+    addressEdited.current = false;
+  }, [account, authStatus]);
   const confirmLeave = useCallback(
     (leave: () => void) => {
       if (alertOpen.current) return;
@@ -224,9 +250,16 @@ function ListingForm({
       const leave = () => {
         leavingEdit.current = true;
         navigation.reset({ index: 0, routes: [{ name: 'PostListing' }] });
-        navigation.getParent()?.navigate('ListingsStack', { screen: 'ListingDetails', params: { listingId: String(edit.original.id), returnTo: 'MyListings' } });
+        navigation.getParent()?.navigate('ListingsStack', {
+          screen: 'ListingDetails',
+          params: {
+            listingId: String(edit.original.id),
+            returnTo: 'MyListings',
+          },
+        });
       };
-      if (draftStore.getState().dirty) confirmLeave(leave); else leave();
+      if (draftStore.getState().dirty) confirmLeave(leave);
+      else leave();
       return;
     }
     if (navigation.getState().index > 0) navigation.goBack();
@@ -256,7 +289,8 @@ function ListingForm({
     data => {
       if (
         useAuthStore.getState().user !== account ||
-        useAuthStore.getState().status !== authStatus || !activeEdit()
+        useAuthStore.getState().status !== authStatus ||
+        !activeEdit()
       )
         return;
       if (
@@ -349,6 +383,7 @@ function ListingForm({
             render={({ field, fieldState }) => (
               <AppInput
                 label="Title"
+                placeholder="Enter listing title"
                 value={field.value ?? ''}
                 onChangeText={text => {
                   field.onChange(text);
@@ -378,6 +413,7 @@ function ListingForm({
               render={({ field, fieldState }) => (
                 <AppInput
                   label="Description (optional)"
+                  placeholder="Describe your parcel or trip"
                   multiline
                   value={field.value ?? ''}
                   onChangeText={text => {
@@ -405,7 +441,11 @@ function ListingForm({
           <ListingFormField
             label="From"
             icon={MapPin}
-            value={values.from ? listingLocationLabel(values.from) : detectedOrigin?.country.name}
+            value={
+              values.from
+                ? listingLocationLabel(values.from)
+                : detectedOrigin?.country.name
+            }
             placeholder="Select country, city or area"
             error={errors.from?.message}
             onPress={() => {
@@ -534,6 +574,7 @@ function ListingForm({
               render={({ field, fieldState }) => (
                 <AppInput
                   label="Price per KG (optional)"
+                  placeholder="Enter price per KG"
                   keyboardType="decimal-pad"
                   value={field.value ?? ''}
                   onChangeText={text => {
@@ -602,7 +643,7 @@ function ListingForm({
               </View>
             )}
           />
-          {!edit && (
+          {
             <ListingImageInput
               value={values.image}
               disabled={!!imageRecovery}
@@ -616,8 +657,8 @@ function ListingForm({
                 persist();
               }}
             />
-          )}
-          {edit?.original.image_url && (
+          }
+          {edit?.original.image_url && !values.image && (
             <ListingImagePreview uri={edit.original.image_url} saved />
           )}
         </ScreenContainer>
@@ -636,7 +677,11 @@ function ListingForm({
           value={values[picker]}
           gps={!edit && picker === 'from' ? gps : undefined}
           detected={!edit && picker === 'from' ? detectedOrigin : undefined}
-          onClose={() => { gps.invalidate(); if (picker === 'from') setDetectedOrigin(undefined); setPicker(null); }}
+          onClose={() => {
+            gps.invalidate();
+            if (picker === 'from') setDetectedOrigin(undefined);
+            setPicker(null);
+          }}
           onSelect={location => {
             if (
               useAuthStore.getState().user !== account ||
@@ -644,7 +689,10 @@ function ListingForm({
             )
               return;
             updateLocation(picker, location);
-            if (picker === 'from') { gps.invalidate(); setDetectedOrigin(undefined); }
+            if (picker === 'from') {
+              gps.invalidate();
+              setDetectedOrigin(undefined);
+            }
             persist();
             setPicker(null);
           }}

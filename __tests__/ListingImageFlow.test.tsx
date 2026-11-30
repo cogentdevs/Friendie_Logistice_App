@@ -115,30 +115,79 @@ beforeEach(async () => {
 });
 
 test('coordinate JSON create confirms real pins before separate image multipart upload', async () => {
-  const coordinates = {from_latitude:0,from_longitude:0,to_latitude:-33.8688197,to_longitude:151.2092955};
-  useListingDraft.getState().update({...draft,image,fromPin:{text:'0,0',intent:'replace'},toPin:{text:'-33.8688197,151.2092955',intent:'replace'}});
-  post.mockImplementation(async url => url === '/customer/listings' ? {status:201,data:{success:true,message:'Created',data:{...row,...coordinates}}} : {status:200,data:{success:true,message:'Uploaded',data:{image_url:savedUrl}}});
+  const coordinates = {
+    from_latitude: 0,
+    from_longitude: 0,
+    to_latitude: -33.8688197,
+    to_longitude: 151.2092955,
+  };
+  useListingDraft
+    .getState()
+    .update({
+      ...draft,
+      image,
+      fromPin: { text: '0,0', intent: 'replace' },
+      toPin: { text: '-33.8688197,151.2092955', intent: 'replace' },
+    });
+  post.mockImplementation(async url =>
+    url === '/customer/listings'
+      ? {
+          status: 201,
+          data: {
+            success: true,
+            message: 'Created',
+            data: { ...row, ...coordinates },
+          },
+        }
+      : {
+          status: 200,
+          data: {
+            success: true,
+            message: 'Uploaded',
+            data: { image_url: savedUrl },
+          },
+        },
+  );
   await mount();
   await Renderer.act(async () => controller.submit());
-  expect(post.mock.calls.map(call => call[0])).toEqual(['/customer/listings','/customer/listings/123/image']);
-  expect(post.mock.calls[0][1]).toMatchObject(coordinates);
+  expect(post.mock.calls.map(call => call[0])).toEqual([
+    '/customer/listings',
+    '/customer/listings/123/image',
+  ]);
+  expect(post.mock.calls[0][1]).toMatchObject({
+    from_location_pin: '0,0',
+    to_location_pin: '-33.8688197,151.2092955',
+  });
+  expect(post.mock.calls[0][1]).not.toHaveProperty('from_latitude');
   const form = post.mock.calls[1][1] as FormData;
   expect(form.getParts()).toHaveLength(1);
-  expect(form.getParts()[0]).toMatchObject({fieldName:'image',uri:image.uri,type:image.type});
+  expect(form.getParts()[0]).toMatchObject({
+    fieldName: 'image',
+    uri: image.uri,
+    type: image.type,
+  });
   expect(useListingDraft.getState().values.fromPin).toBeUndefined();
   expect(created).toHaveBeenCalledTimes(1);
 });
 
 test('coordinate 422 groups correct input feedback and preserves text without upload or success', async () => {
-  useListingDraft.getState().update({...draft,image,fromPin:{text:'0,0',intent:'replace'}});
-  post.mockRejectedValueOnce(new ApiError('Validation failed','validation',422,{from_longitude:['Invalid pin pair']}));
+  useListingDraft
+    .getState()
+    .update({ ...draft, image, fromPin: { text: '0,0', intent: 'replace' } });
+  post.mockRejectedValueOnce(
+    new ApiError('Validation failed', 'validation', 422, {
+      from_longitude: ['Invalid pin pair'],
+    }),
+  );
   await mount();
   await Renderer.act(async () => controller.submit());
-  expect(controller.errors).toEqual({fromPin:['Invalid pin pair']});
+  expect(controller.errors).toEqual({ fromPin: ['Invalid pin pair'] });
   expect(useListingDraft.getState().values.fromPin?.text).toBe('0,0');
   expect(post).toHaveBeenCalledTimes(1);
   expect(created).not.toHaveBeenCalled();
-  expect(Toast.show).not.toHaveBeenCalledWith(expect.objectContaining({type:'success'}));
+  expect(Toast.show).not.toHaveBeenCalledWith(
+    expect.objectContaining({ type: 'success' }),
+  );
 });
 afterEach(async () => {
   await Renderer.act(async () => {

@@ -1,3 +1,5 @@
+import { ScreenContainer } from '../src/components/layout/ScreenContainer';
+import { AppText } from '../src/components/ui/AppText';
 import React from 'react';
 import Renderer from 'react-test-renderer';
 import {
@@ -290,4 +292,47 @@ test('empty notifications display the existing empty state and no fabricated rec
   expect(
     buttons().some(button => button.props.title.startsWith('View deal')),
   ).toBe(false);
+});
+
+test('notification cards retain long titles and routes inside shared responsive scrolling', async () => {
+  const longTitle = 'Long parcel description '.repeat(20);
+  jest.spyOn(apiClient, 'get').mockImplementation(
+    async url =>
+      response(
+        String(url).endsWith('/counts')
+          ? { unread_count: 1, pending_task_count: 1 }
+          : page([
+              {
+                ...item,
+                summary: { ...item.summary, parcel_title: longTitle },
+              },
+            ]),
+      ) as never,
+  );
+  await mount();
+  expect(tree!.root.findAllByType(ScreenContainer)).toHaveLength(1);
+  const title = tree!.root
+    .findAllByType(AppText)
+    .find(node => node.props.children === longTitle);
+  expect(title).toBeDefined();
+  expect(title!.props.numberOfLines).toBeUndefined();
+  expect(
+    tree!.root
+      .findAllByType(AppButton)
+      .some(node => node.props.title === 'View deal 9'),
+  ).toBe(true);
+});
+
+test('notification redesign uses task grouping and backend counts without duplicate screen headings', async () => {
+  mocks({ ...item, is_read: false });
+  await mount();
+  const texts = tree!.root
+    .findAllByType(AppText)
+    .map(node => [node.props.children].flat(Infinity).join(''));
+  expect(texts).toContain('Action needed');
+  expect(texts).toContain('1 unread');
+  expect(texts).toContain('1 pending tasks');
+  expect(texts).not.toContain('Notifications');
+  expect(texts.some(value => value.includes(' ? '))).toBe(false);
+  expect(navigate).not.toHaveBeenCalled();
 });

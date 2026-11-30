@@ -97,6 +97,7 @@ export function ListingLocationPicker({
             />
             <AppInput
               label="Area (optional)"
+              placeholder="Enter area or neighbourhood"
               value={area}
               onChangeText={text => {
                 gps?.invalidate();

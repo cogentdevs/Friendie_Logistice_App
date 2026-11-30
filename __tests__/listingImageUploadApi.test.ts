@@ -95,7 +95,7 @@ test.each(['image/jpeg', 'image/png', 'image/webp'])(
     expect(url).toBe('/customer/listings/123/image');
     expect(config.headers).toEqual({
       Authorization: 'Bearer image-test-token',
-      'Content-Type': 'multipart/form-data',
+      'Content-Type': false,
     });
     expect(body).toBeInstanceOf(FormData);
     const parts = body.getParts();
@@ -357,7 +357,8 @@ test('real centralized Axios transform retains native multipart descriptor and e
     expect(config.method).toBe('post');
     expect(config.url).toBe('/customer/listings/123/image');
     expect(config.headers.Authorization).toBe('Bearer image-test-token');
-    expect(config.headers['Content-Type']).toBe('multipart/form-data');
+    expect(config.headers['Content-Type']).toBe(false);
+    expect(config.headers.toJSON()).not.toHaveProperty('Content-Type');
     expect(config.data).toBeInstanceOf(FormData);
     expect(config.data.getParts()).toHaveLength(1);
     expect(config.data.getParts()[0]).toMatchObject({

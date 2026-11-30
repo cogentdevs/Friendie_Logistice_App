@@ -13,6 +13,8 @@ import { SafeScreen } from '../../components/layout/SafeScreen';
 import { AppText } from '../../components/ui/AppText';
 import { AppButton } from '../../components/ui/AppButton';
 import { AppBadge } from '../../components/ui/AppBadge';
+import { ScreenContainer } from '../../components/layout/ScreenContainer';
+import { EmptyState } from '../../components/ui/EmptyState';
 import { colors } from '../../theme';
 import { useAuthStore } from '../../store/authStore';
 import { DrawerParamList } from '../../navigation/navigationTypes';
@@ -28,13 +30,37 @@ import {
 } from './dealsService';
 import { ApiError } from '../../types/api';
 import { DealContactPanel } from './DealContactPanel';
+import {
+  DeliveryProgress,
+  HistoryCardSummary,
+  LoadingPanel,
+  ParcelHeading,
+  RefreshAction,
+  RouteTimeline,
+  SnapshotDetails,
+  ui,
+} from './components/DealPresentation';
 
-export function DealCapacity({ deal }: { deal: Deal }) {
+export function DealCapacity({
+  deal,
+  compact = false,
+}: {
+  deal: Deal;
+  compact?: boolean;
+}) {
   return (
     <>
       {(['sender', 'carrier'] as const).map(side => (
-        <View key={side} style={styles.row}>
-          <AppText>{side === 'sender' ? 'Sender' : 'Carrier'}</AppText>
+        <View
+          key={side}
+          style={[styles.row, compact && detailStyles.capacityRow]}
+        >
+          <AppText
+            variant={compact ? 'bodySmall' : 'body'}
+            color={compact ? colors.navy : colors.text}
+          >
+            {side === 'sender' ? 'Sender' : 'Carrier'}
+          </AppText>
           {deal.capacity[side] ? (
             <>
               <AppBadge
@@ -42,7 +68,9 @@ export function DealCapacity({ deal }: { deal: Deal }) {
                   deal.capacity[side].available ? 'Available' : 'Not Available'
                 }
               />
-              <AppText>{deal.capacity[side].remaining_kg} KG remaining</AppText>
+              <AppText variant={compact ? 'bodySmall' : 'body'}>
+                {deal.capacity[side].remaining_kg} KG remaining
+              </AppText>
             </>
           ) : (
             <AppText>Capacity unavailable</AppText>
@@ -253,25 +281,19 @@ function DealDetailsContent({
   };
   return (
     <SafeScreen>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScreenContainer style={ui.content}>
         {!owner ? (
-          <AppText>Sign in to view this deal.</AppText>
+          <EmptyState title="Sign in to view this deal." />
         ) : (
           <>
-            {query.isPending && (
-              <ActivityIndicator
-                accessibilityLabel="Loading deal"
-                color={colors.primary}
-              />
-            )}
+            {query.isPending && <LoadingPanel label="Loading deal" />}
             {query.isError && (
-              <AppText accessibilityRole="alert">
+              <AppText accessibilityRole="alert" style={ui.state}>
                 {dealErrorMessage(query.error)}
               </AppText>
             )}
-            <AppButton
+            <RefreshAction
               title="Refresh deal"
-              variant="secondary"
               disabled={query.isFetching || busy}
               onPress={() => {
                 query.refetch().then(result => {
@@ -285,26 +307,50 @@ function DealDetailsContent({
               }}
             />
             {deal && (
-              <View style={styles.card}>
-                <AppText variant="headingMD">Deal #{deal.id}</AppText>
-                <AppBadge label={deal.status} />
-                <AppText>Sender listing #{deal.sender_listing_id}</AppText>
-                <AppText>Carrier listing #{deal.carrier_listing_id}</AppText>
-                <AppText>Agreed: {deal.agreed_kg} KG</AppText>
-                <DealCapacity deal={deal} />
+              <>
+                <View style={ui.hero}>
+                  <ParcelHeading deal={deal} />
+                  <AppText variant="bodySmall">
+                    Agreed: {deal.agreed_kg} KG
+                  </AppText>
+                </View>
+                <View style={ui.card}>
+                  <RouteTimeline route={deal.history?.sender.listing.route} />
+                </View>
+                <DeliveryProgress deal={deal} />
+                <View style={ui.card}>
+                  <AppText variant="button" color={colors.navy}>
+                    Listing capacity
+                  </AppText>
+                  <DealCapacity deal={deal} compact />
+                  <AppText variant="caption">
+                    Sender listing #{deal.sender_listing_id}
+                  </AppText>
+                  <AppText variant="caption">
+                    Carrier listing #{deal.carrier_listing_id}
+                  </AppText>
+                </View>
                 <DealReviewPanel
                   key={`review:${owner.id}:${deal.id}`}
                   deal={deal}
                   focused={focused}
                 />
-                <DealHistorySummary deal={deal} />
-                <DealContactPanel
-                  key={`${owner.id}:${deal.id}`}
-                  deal={deal}
-                  focused={focused}
-                />
+                <View style={ui.card}>
+                  <DealHistorySummary deal={deal} primaryRouteShown />
+                </View>
+                <View style={ui.card}>
+                  <AppText variant="button" color={colors.navy}>
+                    Contact &amp; conversation
+                  </AppText>
+                  <DealContactPanel
+                    key={`${owner.id}:${deal.id}`}
+                    deal={deal}
+                    focused={focused}
+                    outlined
+                  />
+                </View>
                 {deal.acceptance_expires_at && (
-                  <AppText>
+                  <AppText variant="bodySmall" style={ui.hero}>
                     Acceptance expires: {deal.acceptance_expires_at} UTC
                   </AppText>
                 )}
@@ -320,6 +366,16 @@ function DealDetailsContent({
                           ? 'Complete Delivery'
                           : action.charAt(0).toUpperCase() + action.slice(1)
                       }
+                      variant={
+                        action === 'cancel' || action === 'reject'
+                          ? 'secondary'
+                          : 'primary'
+                      }
+                      style={
+                        action === 'cancel' || action === 'reject'
+                          ? ui.outlineButton
+                          : undefined
+                      }
                       disabled={busy || query.isFetching}
                       loading={busy}
                       onPress={() => {
@@ -327,83 +383,22 @@ function DealDetailsContent({
                       }}
                     />
                   ))}
-              </View>
+              </>
             )}
           </>
         )}
-      </ScrollView>
+      </ScreenContainer>
     </SafeScreen>
   );
 }
-export function DealHistorySummary({ deal }: { deal: Deal }) {
-  return (
-    <>
-      {(['sender', 'carrier'] as const).map(side => {
-        const snapshot = deal.history?.[side],
-          route = snapshot?.listing.route;
-        const location = (
-          countryName: string | null | undefined,
-          cityName: string | null | undefined,
-          country: number | null | undefined,
-          city: number | null | undefined,
-        ) =>
-          `${countryName?.trim() || `Country ${country ?? 'unavailable'}`} / ${
-            cityName?.trim() || `City ${city ?? 'unavailable'}`
-          }`;
-        return (
-          <View key={side} style={styles.row}>
-            <AppText>
-              {side === 'sender' ? 'Sender' : 'Carrier'}:{' '}
-              {snapshot?.user.display_name ?? 'Name unavailable'} (#
-              {side === 'sender' ? deal.sender_user_id : deal.carrier_user_id})
-            </AppText>
-            <AppText>
-              {snapshot?.listing.title ?? 'Listing title unavailable'}
-            </AppText>
-            <AppText>
-              Snapshot weight:{' '}
-              {snapshot?.listing.weight_kg == null
-                ? 'Unavailable'
-                : `${snapshot.listing.weight_kg} KG`}
-            </AppText>
-            <AppText>
-              From:{' '}
-              {location(
-                route?.from_country_name,
-                route?.from_city_name,
-                route?.from_country_id,
-                route?.from_city_id,
-              )}
-            </AppText>
-            <AppText>
-              To:{' '}
-              {location(
-                route?.to_country_name,
-                route?.to_city_name,
-                route?.to_country_id,
-                route?.to_city_id,
-              )}
-            </AppText>
-          </View>
-        );
-      })}
-      {(
-        [
-          'created_at',
-          'accepted_at',
-          'confirmed_at',
-          'picked_up_at',
-          'completed_at',
-        ] as const
-      ).map(field =>
-        deal[field] ? (
-          <AppText key={field}>
-            {field.replace(/_/g, ' ')}: {deal[field]}
-          </AppText>
-        ) : null,
-      )}
-    </>
-  );
+export function DealHistorySummary({
+  deal,
+  primaryRouteShown = false,
+}: {
+  deal: Deal;
+  primaryRouteShown?: boolean;
+}) {
+  return <SnapshotDetails deal={deal} showSenderRoute={!primaryRouteShown} />;
 }
 export function DealHistoryScreen({
   navigation,
@@ -437,56 +432,74 @@ export function DealHistoryScreen({
       : [];
   return (
     <SafeScreen>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScreenContainer style={historyStyles.content}>
         {!owner ? (
-          <AppText>Sign in to view history.</AppText>
+          <EmptyState title="Sign in to view history." />
         ) : (
           <>
-            {(['pending', 'completed'] as const).map(tab => (
-              <AppButton
-                key={tab}
-                title={tab === 'pending' ? 'Pending' : 'Completed'}
-                variant={status === tab ? 'primary' : 'secondary'}
-                onPress={() => setStatus(tab)}
-              />
-            ))}
-            {query.isPending && (
-              <ActivityIndicator
-                accessibilityLabel="Loading history"
-                color={colors.primary}
-              />
-            )}
+            <View style={historyStyles.tabs}>
+              {(['pending', 'completed'] as const).map(tab => (
+                <AppButton
+                  key={tab}
+                  style={historyStyles.tab}
+                  accessibilityValue={{
+                    text: status === tab ? 'Selected' : 'Not selected',
+                  }}
+                  title={tab === 'pending' ? 'Pending' : 'Completed'}
+                  variant={status === tab ? 'primary' : 'secondary'}
+                  onPress={() => setStatus(tab)}
+                />
+              ))}
+            </View>
+            {query.isPending && <LoadingPanel label="Loading history" />}
             {query.isError && (
-              <AppText accessibilityRole="alert">
+              <AppText accessibilityRole="alert" style={historyStyles.state}>
                 {dealErrorMessage(query.error)}
               </AppText>
             )}
-            <AppButton
-              title="Refresh history"
-              variant="secondary"
-              disabled={query.isFetching}
-              onPress={() => {
-                query.refetch().then(result => {
-                  if (result.isError && useAuthStore.getState().user === owner)
-                    Toast.show({
-                      type: 'error',
-                      text1: 'History unavailable',
-                      text2: dealErrorMessage(result.error),
-                    });
-                });
-              }}
-            />
+            <View style={ui.toolbar}>
+              <AppText variant="bodySmall" style={ui.sectionLabel}>
+                {status === 'completed'
+                  ? 'Completed deliveries'
+                  : 'Pending deliveries'}
+              </AppText>
+              <RefreshAction
+                title="Refresh history"
+                disabled={query.isFetching}
+                onPress={() => {
+                  query.refetch().then(result => {
+                    if (
+                      result.isError &&
+                      useAuthStore.getState().user === owner
+                    )
+                      Toast.show({
+                        type: 'error',
+                        text1: 'History unavailable',
+                        text2: dealErrorMessage(result.error),
+                      });
+                  });
+                }}
+              />
+            </View>
             {!query.isPending && !query.isError && !items.length && (
-              <AppText>No {status} deliveries.</AppText>
+              <EmptyState
+                title={`No ${status} deliveries.`}
+                message="Your work history will appear here."
+              />
             )}
             {items.map(deal => (
-              <View key={deal.id} style={styles.card}>
-                <AppText variant="headingMD">Deal #{deal.id}</AppText>
-                <AppBadge label={deal.status} />
-                <AppText>Agreed: {deal.agreed_kg} KG</AppText>
-                <DealHistorySummary deal={deal} />
+              <View key={deal.id} style={historyStyles.card}>
+                <ParcelHeading deal={deal} />
+                <AppText variant="bodySmall">
+                  Agreed: {deal.agreed_kg} KG
+                </AppText>
+                <View style={historyStyles.summary}>
+                  <HistoryCardSummary deal={deal} />
+                </View>
                 <AppButton
                   title={`View deal ${deal.id}`}
+                  variant="secondary"
+                  style={ui.outlineButton}
                   onPress={() =>
                     navigation.navigate('DealDetails', { dealId: deal.id })
                   }
@@ -496,6 +509,8 @@ export function DealHistoryScreen({
             {query.hasNextPage && (
               <AppButton
                 title="Load more history"
+                variant="secondary"
+                style={ui.outlineButton}
                 loading={query.isFetchingNextPage}
                 disabled={query.isFetching}
                 onPress={() => {
@@ -505,7 +520,7 @@ export function DealHistoryScreen({
             )}
           </>
         )}
-      </ScrollView>
+      </ScreenContainer>
     </SafeScreen>
   );
 }
@@ -520,4 +535,48 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   row: { gap: 6 },
+});
+
+const historyStyles = StyleSheet.create({
+  content: { padding: 16, gap: 16, paddingBottom: 32 },
+  tabs: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 4,
+    padding: 4,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.white,
+  },
+  tab: { flexGrow: 1, flexBasis: 120, minWidth: 0 },
+  card: {
+    backgroundColor: colors.white,
+    borderColor: colors.border,
+    borderWidth: 1,
+    borderRadius: 16,
+    padding: 16,
+    gap: 12,
+    minWidth: 0,
+  },
+  summary: {
+    padding: 0,
+    gap: 16,
+  },
+  state: {
+    padding: 24,
+    textAlign: 'center',
+    backgroundColor: colors.white,
+    borderRadius: 16,
+  },
+});
+
+const detailStyles = StyleSheet.create({
+  capacityRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: 8,
+    paddingVertical: 8,
+  },
 });

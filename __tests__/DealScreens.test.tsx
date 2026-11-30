@@ -1,3 +1,5 @@
+import { StyleSheet, View } from 'react-native';
+import { ScreenContainer } from '../src/components/layout/ScreenContainer';
 import { AppText } from '../src/components/ui/AppText';
 import React from 'react';
 import Renderer, { ReactTestRenderer } from 'react-test-renderer';
@@ -456,7 +458,7 @@ const displayedText = () =>
     .findAllByType(AppText)
     .map(node => [node.props.children].flat(Infinity).join(''))
     .join('\n');
-test('both History tabs display backend route names and safe partial fallbacks', async () => {
+test('both History tabs display backend parcel routes and safe participant fallbacks', async () => {
   jest.mocked(service.getDeals).mockResolvedValue({
     items: [{ ...deal, history: namedHistory }],
     pagination: { current_page: 1, last_page: 1, per_page: 20, total: 1 },
@@ -473,10 +475,7 @@ test('both History tabs display backend route names and safe partial fallbacks',
   expect(displayedText()).toContain(
     'To: Destination Country / Destination City',
   );
-  expect(displayedText()).toContain('From: Country 1 / City 2');
-  expect(displayedText()).toContain(
-    'To: Country unavailable / City unavailable',
-  );
+  expect(displayedText()).toContain('Carrier: Name unavailable');
   await press('Completed');
   expect(displayedText()).toContain(
     'From: Historical Country / Historical City',
@@ -504,4 +503,51 @@ test('Deal Details uses the same snapshot route names without reference requests
     'To: Destination Country / Destination City',
   );
   expect(service.getDeals).not.toHaveBeenCalled();
+});
+
+test('history uses bounded scrolling and wrapping accessible tabs without truncating long routes', async () => {
+  const longName = 'A very long historical location name '.repeat(8).trim();
+  jest.mocked(service.getDeals).mockResolvedValue({
+    items: [
+      {
+        ...deal,
+        history: {
+          ...namedHistory,
+          sender: {
+            ...namedHistory.sender,
+            listing: {
+              ...namedHistory.sender.listing,
+              route: {
+                ...namedHistory.sender.listing.route,
+                from_city_name: longName,
+              },
+            },
+          },
+        },
+      },
+    ],
+    pagination: { current_page: 1, last_page: 1, per_page: 20, total: 1 },
+  });
+  await mount(
+    <DealHistoryScreen
+      navigation={navigation as never}
+      route={{ key: 'history', name: 'DealHistory' }}
+    />,
+  );
+  expect(tree.root.findAllByType(ScreenContainer)).toHaveLength(1);
+  expect(
+    tree.root
+      .findAllByType(View)
+      .some(node => StyleSheet.flatten(node.props.style)?.flexWrap === 'wrap'),
+  ).toBe(true);
+  expect(displayedText()).toContain(longName);
+  expect(
+    buttons().find(node => node.props.title === 'Pending')!.props
+      .accessibilityValue.text,
+  ).toBe('Selected');
+  await press('Completed');
+  expect(
+    buttons().find(node => node.props.title === 'Completed')!.props
+      .accessibilityValue.text,
+  ).toBe('Selected');
 });

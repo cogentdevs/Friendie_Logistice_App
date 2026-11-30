@@ -31,11 +31,15 @@ export function acquireListingImage(
   if (
     previous &&
     !(
-      kind === 'delete' &&
-      previous.kind === 'delete' &&
-      previous.state === 'deleted' &&
-      imageUrl &&
-      imageUrl !== previous.imageUrl
+      (kind === 'upload' &&
+        previous.state === 'deleted' &&
+        imageUrl !== undefined &&
+        imageUrl !== previous.imageUrl) ||
+      (kind === 'delete' &&
+        previous.kind === 'delete' &&
+        previous.state === 'deleted' &&
+        imageUrl &&
+        imageUrl !== previous.imageUrl)
     )
   )
     throw new ApiError(

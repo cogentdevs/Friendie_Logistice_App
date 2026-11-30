@@ -13,13 +13,16 @@ import { useInitialConversation } from '../messages/hooks/useInitialConversation
 import { requireAuth } from '../auth/services/authFlowCoordinator';
 import { dealErrorMessage, Deal, getDeals } from './dealsService';
 import { useDealContact } from './useDealContact';
+import { ui } from './components/DealPresentation';
 
 export function DealContactPanel({
   deal,
   focused,
+  outlined = false,
 }: {
   deal: Deal;
   focused: boolean;
+  outlined?: boolean;
 }) {
   const access = useDealContact(deal.id, focused);
   // A local status may withhold access, but only the private API can grant it.
@@ -50,6 +53,7 @@ export function DealContactPanel({
       <AppButton
         title="View authorized contact"
         variant="secondary"
+        style={outlined ? ui.outlineButton : undefined}
         loading={access.loading}
         disabled={
           access.loading || !['accepted', 'confirmed'].includes(deal.status)
@@ -114,6 +118,7 @@ export function DealContactPanel({
         <AppButton
           title="View conversation history"
           variant="secondary"
+          style={outlined ? ui.outlineButton : undefined}
           onPress={() => {
             if (navigationRef.isReady())
               navigationRef.navigate('AppDrawer', {

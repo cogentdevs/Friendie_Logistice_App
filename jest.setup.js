@@ -68,6 +68,8 @@ jest.mock('lucide-react-native', () => {
       'ArrowLeft',
       'ArrowRight',
       'Check',
+      'CheckCircle2',
+      'RefreshCw',
       'Mail',
       'Search',
       'SlidersHorizontal',

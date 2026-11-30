@@ -1,3 +1,7 @@
+import {
+  getOwnListingDetails,
+  isVerifiedOwnedListing,
+} from '../../listings/services/ownListingDetailsService';
 import { acquireListingImage } from './listingImageOperations';
 import { z } from 'zod';
 import { apiClient } from '../../../services/api/apiClient';
@@ -35,11 +39,16 @@ export async function uploadListingImage(
   listing: OwnListingRecord,
   image: ListingImage,
   signal?: AbortSignal,
+  editing = false,
 ) {
   const user = useAuthStore.getState().user;
   if (!user || useAuthStore.getState().status !== 'authenticated')
     throw new ApiError('Please sign in again.', 'unauthorized', 401);
-  if (!isConfirmedCreatedListing(listing))
+  if (
+    !(editing
+      ? isVerifiedOwnedListing(listing)
+      : isConfirmedCreatedListing(listing))
+  )
     throw new ApiError(
       'Use a listing confirmed by your current creation session.',
       'validation',
@@ -50,12 +59,20 @@ export async function uploadListingImage(
     attempts.set(user, entries);
   }
   const prior = entries.get(listing.id);
-  if (prior && prior.state !== 'failed')
+  if (
+    prior &&
+    prior.state !== 'failed' &&
+    !(editing && prior.state === 'uploaded')
+  )
     throw new ApiError(
       'Image upload is pending, completed or awaiting confirmation. Do not resubmit.',
       'validation',
     );
-  const finishOperation = acquireListingImage(listing.id, 'upload');
+  const finishOperation = acquireListingImage(
+    listing.id,
+    'upload',
+    editing ? listing.image_url : undefined,
+  );
   entries.set(listing.id, { state: 'pending', image });
   const current = () =>
     useAuthStore.getState().status === 'authenticated' &&
@@ -105,7 +122,8 @@ export async function uploadListingImage(
         signal,
         headers: {
           Authorization: `Bearer ${token}`,
-          'Content-Type': 'multipart/form-data',
+          // Clear the JSON default; native FormData supplies its boundary.
+          'Content-Type': false,
         },
       },
     );
@@ -145,4 +163,16 @@ export function listingImageErrorMessage(error: unknown) {
       return 'Too many image attempts. Please wait before retrying.';
   }
   return 'The image could not be uploaded. Your listing remains created.';
+}
+
+export async function uploadEditedListingImage(
+  id: number,
+  image: ListingImage,
+  signal?: AbortSignal,
+) {
+  const owner = useAuthStore.getState().user;
+  const listing = (await getOwnListingDetails(String(id), signal)).backend;
+  if (!owner || useAuthStore.getState().user !== owner)
+    throw new ApiError('Session changed.', 'cancelled');
+  return uploadListingImage(listing, image, signal, true);
 }

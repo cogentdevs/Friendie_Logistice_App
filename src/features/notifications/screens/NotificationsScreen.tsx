@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { useIsFocused } from '@react-navigation/native';
 import { DrawerScreenProps } from '@react-navigation/drawer';
@@ -8,7 +8,15 @@ import { DrawerParamList } from '../../../navigation/navigationTypes';
 import { SafeScreen } from '../../../components/layout/SafeScreen';
 import { AppText } from '../../../components/ui/AppText';
 import { AppButton } from '../../../components/ui/AppButton';
-import { AppBadge } from '../../../components/ui/AppBadge';
+import { Bell } from 'lucide-react-native';
+import {
+  LoadingPanel,
+  RefreshAction,
+  ui,
+} from '../../deals/components/DealPresentation';
+import { NotificationCard } from '../components/NotificationCard';
+import { ScreenContainer } from '../../../components/layout/ScreenContainer';
+import { EmptyState } from '../../../components/ui/EmptyState';
 import { colors } from '../../../theme';
 import { useAuthStore } from '../../../store/authStore';
 import {
@@ -91,96 +99,90 @@ export function NotificationsScreen({
   };
   return (
     <SafeScreen>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScreenContainer style={styles.content}>
         {!owner ? (
-          <AppText>Sign in to view notifications.</AppText>
+          <EmptyState title="Sign in to view notifications." />
         ) : (
           <>
-            <AppText variant="headingMD">Notifications</AppText>
             {counts.data && !counts.isError && (
-              <AppText>
-                {counts.data.unread_count} unread ?{' '}
-                {counts.data.pending_task_count} pending tasks
-              </AppText>
+              <View style={styles.summary}>
+                <Bell size={28} color={colors.primary} />
+                <View style={ui.flex}>
+                  <AppText variant="button" color={colors.primary}>
+                    {counts.data.unread_count} unread
+                  </AppText>
+                  <AppText variant="bodySmall">
+                    {counts.data.pending_task_count} pending tasks
+                  </AppText>
+                </View>
+              </View>
             )}
-            {query.isPending && (
-              <ActivityIndicator
-                color={colors.primary}
-                accessibilityLabel="Loading notifications"
-              />
-            )}
+            {query.isPending && <LoadingPanel label="Loading notifications" />}
             {query.isError && (
-              <AppText accessibilityRole="alert">
+              <AppText accessibilityRole="alert" style={styles.state}>
                 {notificationError(query.error)}
               </AppText>
             )}
-            <AppButton
-              title="Refresh notifications"
-              variant="secondary"
-              disabled={query.isFetching || busy !== undefined}
-              onPress={() => {
-                Promise.all([query.refetch(), counts.refetch()]).then(
-                  results => {
-                    if (
-                      results.some(result => result.isError) &&
-                      useAuthStore.getState().user === owner
-                    )
-                      Toast.show({
-                        type: 'error',
-                        text1: 'Notifications unavailable',
-                      });
-                  },
-                );
-              }}
-            />
+            <View style={ui.toolbar}>
+              <AppText variant="bodySmall" style={ui.sectionLabel}>
+                Your updates
+              </AppText>
+              <RefreshAction
+                title="Refresh notifications"
+                disabled={query.isFetching || busy !== undefined}
+                onPress={() => {
+                  Promise.all([query.refetch(), counts.refetch()]).then(
+                    results => {
+                      if (
+                        results.some(result => result.isError) &&
+                        useAuthStore.getState().user === owner
+                      )
+                        Toast.show({
+                          type: 'error',
+                          text1: 'Notifications unavailable',
+                        });
+                    },
+                  );
+                }}
+              />
+            </View>
             {!query.isPending && !query.isError && !items.length && (
-              <AppText>No notifications.</AppText>
+              <EmptyState
+                title="No notifications."
+                message="Your deal updates will appear here."
+              />
             )}
-            {items.map(item => (
-              <View key={item.id} style={styles.card}>
-                <AppText variant="headingMD">
-                  {item.event.replace(/_/g, ' ')}
-                </AppText>
-                <AppBadge
-                  label={
-                    item.is_pending_task
-                      ? 'Pending task'
-                      : item.is_read
-                      ? 'Read'
-                      : 'Unread'
-                  }
-                />
-                <AppText>
-                  {item.summary.parcel_title ?? 'Parcel details unavailable'}
-                </AppText>
-                <AppText>
-                  {item.summary.weight_kg} KG ? {item.deal_status}
-                </AppText>
-                <AppText>
-                  From:{' '}
-                  {item.summary.route.from_country_name ??
-                    'Country unavailable'}{' '}
-                  / {item.summary.route.from_city_name ?? 'City unavailable'}
-                </AppText>
-                <AppText>
-                  To:{' '}
-                  {item.summary.route.to_country_name ?? 'Country unavailable'}{' '}
-                  / {item.summary.route.to_city_name ?? 'City unavailable'}
-                </AppText>
-                <AppText>{item.created_at}</AppText>
-                <AppButton
-                  title={'View deal ' + item.deal_id}
-                  loading={busy === item.id}
-                  disabled={busy !== undefined}
-                  onPress={() => {
-                    open(item).catch(() => {});
-                  }}
-                />
-              </View>
-            ))}
+            {[
+              { title: 'Action needed', pending: true },
+              { title: 'Recent updates', pending: false },
+            ].map(section => {
+              const sectionItems = items.filter(
+                item => item.is_pending_task === section.pending,
+              );
+              return sectionItems.length ? (
+                <View key={section.title} style={styles.section}>
+                  <AppText variant="caption" style={styles.sectionTitle}>
+                    {section.title}
+                  </AppText>
+                  {sectionItems.map(item => (
+                    <NotificationCard
+                      key={item.id}
+                      item={item}
+                      busy={busy === item.id}
+                      disabled={busy !== undefined}
+                      onPress={() => {
+                        open(item).catch(() => {});
+                      }}
+                    />
+                  ))}
+                </View>
+              ) : null;
+            })}
             {query.hasNextPage && (
               <AppButton
                 title="Load more notifications"
+                variant="secondary"
+                style={ui.outlineButton}
                 loading={query.isFetchingNextPage}
                 disabled={query.isFetching}
                 onPress={() => {
@@ -190,18 +192,32 @@ export function NotificationsScreen({
             )}
           </>
         )}
-      </ScrollView>
+      </ScreenContainer>
     </SafeScreen>
   );
 }
 const styles = StyleSheet.create({
-  content: { padding: 20, gap: 16, paddingBottom: 32 },
-  card: {
-    padding: 16,
-    gap: 12,
+  content: { padding: 16, gap: 16, paddingBottom: 32 },
+  state: {
+    padding: 24,
+    textAlign: 'center',
     backgroundColor: colors.white,
-    borderWidth: 1,
-    borderColor: colors.border,
     borderRadius: 16,
+  },
+  summary: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    padding: 16,
+    gap: 16,
+    borderRadius: 16,
+    backgroundColor: colors.softPink,
+  },
+  section: { gap: 12 },
+  sectionTitle: {
+    color: colors.secondary,
+    textTransform: 'uppercase',
+    fontWeight: '600',
+    letterSpacing: 0.6,
   },
 });

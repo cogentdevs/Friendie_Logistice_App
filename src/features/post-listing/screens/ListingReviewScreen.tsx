@@ -103,9 +103,13 @@ function ReviewContent({
               {' \u2192 '}
               {listingLocationLabel(values.to!)}
             </AppText>
-              {!!values.fromAddress?.trim() && <AppText>From Address: {values.fromAddress}</AppText>}
-              {!!values.toAddress?.trim() && <AppText>To Address: {values.toAddress}</AppText>}
-              <AppText>Departure: {displayDate(values.date)}</AppText>
+            {!!values.fromAddress?.trim() && (
+              <AppText>From Address: {values.fromAddress}</AppText>
+            )}
+            {!!values.toAddress?.trim() && (
+              <AppText>To Address: {values.toAddress}</AppText>
+            )}
+            <AppText>Departure: {displayDate(values.date)}</AppText>
             <AppText>Arrival: {displayDate(values.reachedOn!)}</AppText>
             {!!values.weight.trim() && (
               <AppText>{Number(values.weight)} kg</AppText>
@@ -123,10 +127,15 @@ function ReviewContent({
         )}
         {Object.entries(action.errors).map(([field, messages]) => (
           <AppText key={field} accessibilityRole="alert" color={colors.danger}>
-            {field === 'fromPin' ? 'From Location Pin' : field === 'toPin' ? 'To Location Pin' : field}: {messages.join(' ')}
+            {field === 'fromPin'
+              ? 'From Location Pin'
+              : field === 'toPin'
+              ? 'To Location Pin'
+              : field}
+            : {messages.join(' ')}
           </AppText>
         ))}
-        {!editId && (create.recovery?.image || values.image) && (
+        {(create.recovery?.image || values.image) && (
           <ListingImagePreview
             uri={
               create.recovery?.imageUrl ??
@@ -135,6 +144,17 @@ function ReviewContent({
             }
             saved={!!create.recovery?.imageUrl}
           />
+        )}
+        {editId && 'imagePhase' in action && action.imagePhase && (
+          <AppText accessibilityLiveRegion="polite">
+            {action.imagePhase === 'uploading'
+              ? 'Uploading image...'
+              : action.imagePhase === 'failed'
+              ? 'Image upload failed. Your selected image is preserved. Save changes retries only unsaved changes and the image.'
+              : action.imagePhase === 'unknown'
+              ? 'Image upload outcome is uncertain. Retry is disabled; check the saved listing image.'
+              : 'Image uploaded successfully.'}
+          </AppText>
         )}
         {!editId && create.recovery && (
           <AppText accessibilityLiveRegion="polite">
